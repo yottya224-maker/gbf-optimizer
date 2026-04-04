@@ -1,0 +1,5 @@
+# Chrome拡張機能をunpacked loadした際に自動生成されるファイル
+_metadata/
+
+# サンドボックス検証の一時エラーレポート
+sandbox/errors.json

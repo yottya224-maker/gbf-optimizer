@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "GBF Optimizer",
+  "version": "1.0.0",
+  "description": "Granblue Fantasy 軽量化・パフォーマンス最適化",
+
+  "permissions": [
+    "declarativeNetRequest",
+    "declarativeNetRequestFeedback"
+  ],
+
+  "host_permissions": [
+    "*://*.granbluefantasy.jp/*",
+    "*://*.mbga.jp/*"
+  ],
+
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+
+  "content_scripts": [
+    {
+      "matches": [
+        "*://game.granbluefantasy.jp/*",
+        "*://gbf.game.mbga.jp/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "block_trackers",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  },
+
+  "icons": {
+    "128": "icon.png"
+  }
+}

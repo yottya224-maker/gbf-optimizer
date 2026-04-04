@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>GBF Optimizer — サンドボックス検証</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #0d1117; color: #c9d1d9; padding: 24px; }
+    h1 { color: #58a6ff; margin-bottom: 4px; font-size: 1.4rem; }
+    .subtitle { color: #8b949e; font-size: 0.85rem; margin-bottom: 24px; }
+    .section { margin-bottom: 20px; }
+    .section-title { color: #79c0ff; font-size: 0.95rem; font-weight: bold;
+                     border-left: 3px solid #1f6feb; padding-left: 10px; margin-bottom: 8px; }
+    .test { display: flex; align-items: flex-start; gap: 10px; padding: 7px 10px;
+            border-radius: 6px; margin-bottom: 4px; font-size: 0.88rem; }
+    .test.pass { background: #0d2b1f; }
+    .test.fail { background: #2b0d0d; }
+    .test.pending { background: #1c1c2b; }
+    .badge { font-size: 0.75rem; font-weight: bold; padding: 2px 8px;
+             border-radius: 4px; white-space: nowrap; min-width: 52px; text-align: center; }
+    .badge.pass { background: #1a7f37; color: #fff; }
+    .badge.fail { background: #b91c1c; color: #fff; }
+    .badge.pending { background: #374151; color: #9ca3af; }
+    .test-name { flex: 1; }
+    .test-detail { color: #8b949e; font-size: 0.80rem; margin-top: 2px; font-family: monospace; }
+    .summary { margin-top: 24px; padding: 12px 16px; border-radius: 8px;
+               background: #161b22; border: 1px solid #30363d; font-size: 0.9rem; }
+    .summary b { color: #58a6ff; }
+    #run-btn { margin-bottom: 24px; padding: 8px 20px; background: #1f6feb;
+               color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 0.9rem; }
+    #run-btn:hover { background: #388bfd; }
+    #sidearea { display: block; width: 100px; height: 20px; background: #222;
+                font-size: 0.7rem; color: #888; text-align: center; line-height: 20px;
+                border-radius: 4px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <h1>GBF Optimizer — サンドボックス検証</h1>
+  <p class="subtitle">拡張機能を有効にした状態でこのページを開いてください。</p>
+
+  <!-- DOM 除去テスト用の要素（content.js が #sidearea を hidden にするはず） -->
+  <div id="sidearea">sidearea（除去テスト用）</div>
+
+  <button id="run-btn">▶ テストを実行</button>
+  <div id="results"></div>
+
+  <!-- content.js を直接ロード（拡張機能の自動注入はゲームドメインのみのため） -->
+  <script src="../content.js"></script>
+  <script src="runner.js"></script>
+</body>
+</html>
