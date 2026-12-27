@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>GBF Optimizer</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div>
+        <h1 class="title">GBF Optimizer</h1>
+        <span class="version">v1.3.0</span>
+      </div>
+      <span id="active-count" class="badge">10 / 10</span>
+    </header>
+
+    <section class="section">
+      <h2 class="section-title">機能別 ON / OFF</h2>
+      <p class="section-note">CSS系（不要要素・スクロールバー）は即時反映。その他は再読み込みで反映されます。</p>
+      <div id="toggle-list" class="toggle-list"></div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title">カスタム非表示セレクタ</h2>
+      <p class="section-note">1行に1つCSSセレクタを入力（即時反映）</p>
+      <textarea id="custom-selectors" class="textarea" rows="3" placeholder="例: ._3CTtyx1weTpsYWGGPfcPYc"></textarea>
+      <div class="btn-row">
+        <button id="save-btn" type="button" class="btn btn-primary">保存</button>
+        <button id="reset-btn" type="button" class="btn btn-secondary">初期値に戻す</button>
+      </div>
+      <div id="status" class="status"></div>
+    </section>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -186,6 +186,120 @@ const TESTS = [
     name: 'setInterval がオーバーライドされている',
     run: () => !window.setInterval.toString().includes('[native code]'),
     detail: () => window.setInterval.toString().slice(0, 60) + '...'
+  },
+
+  // ─────────────────────────────────────────────
+  // v1.1.0 追加テスト (§6 誤爆防止, §8 new Image, §7 CSS除去, §1 ガード)
+  // ─────────────────────────────────────────────
+  {
+    id: 13,
+    section: 'トラッカーブロック (§6)',
+    name: 'ゲームURL・相対URLを誤爆せず、Datadog RUM をブロックする',
+    run: () => {
+      const gameXhr = new XMLHttpRequest();
+      gameXhr.open('GET', 'https://game.granbluefantasy.jp/rest/ping');
+      const relXhr = new XMLHttpRequest();
+      relXhr.open('GET', '/rest/multiraid/normal_attack_result.json');
+      const ddXhr = new XMLHttpRequest();
+      ddXhr.open('GET', 'https://www.datadoghq-browser-agent.com/datadog-rum.js');
+      return gameXhr._gbfopt_blocked === false &&
+        relXhr._gbfopt_blocked === false &&
+        ddXhr._gbfopt_blocked === true;
+    },
+    detail: () => {
+      const gameXhr = new XMLHttpRequest();
+      gameXhr.open('GET', 'https://game.granbluefantasy.jp/rest/ping');
+      const relXhr = new XMLHttpRequest();
+      relXhr.open('GET', '/rest/multiraid/normal_attack_result.json');
+      const ddXhr = new XMLHttpRequest();
+      ddXhr.open('GET', 'https://www.datadoghq-browser-agent.com/datadog-rum.js');
+      return `game=${gameXhr._gbfopt_blocked}, rel=${relXhr._gbfopt_blocked}, datadog=${ddXhr._gbfopt_blocked}`;
+    }
+  },
+  {
+    id: 14,
+    section: '画像デコード最適化 (§8)',
+    name: 'new Image().decoding が "async" になる',
+    run: () => new Image().decoding === 'async',
+    detail: () => `new Image().decoding = "${new Image().decoding}"`
+  },
+  {
+    id: 15,
+    section: 'DOM 除去 (§7)',
+    name: 'CSS ベース除去スタイル (#gbf-opt-cleanup) が注入され #sidearea を含む',
+    run: () => {
+      const style = document.getElementById('gbf-opt-cleanup');
+      return !!style && style.tagName === 'STYLE' && style.textContent.includes('#sidearea');
+    },
+    detail: () => {
+      const style = document.getElementById('gbf-opt-cleanup');
+      return style ? `<style id="gbf-opt-cleanup"> 注入済み (${style.textContent.length} bytes)` : '未注入';
+    }
+  },
+  {
+    id: 16,
+    section: 'Visibility API 偽装 (§1)',
+    name: '二重初期化防止ガード (window.__GBF_OPT_LOADED__) が true',
+    run: () => window.__GBF_OPT_LOADED__ === true,
+    detail: () => `window.__GBF_OPT_LOADED__ = ${window.__GBF_OPT_LOADED__}`
+  },
+
+  // ─────────────────────────────────────────────
+  // v1.2.0 追加テスト (§11 スクロールバー非表示, §7 左サイドバー除去)
+  // ─────────────────────────────────────────────
+  {
+    id: 17,
+    section: 'スクロールバー非表示 (§11)',
+    name: 'スクロールバー非表示スタイル (#gbf-opt-hide-scrollbar) が注入されている',
+    run: () => {
+      const style = document.getElementById('gbf-opt-hide-scrollbar');
+      return !!style &&
+        style.tagName === 'STYLE' &&
+        style.textContent.includes('::-webkit-scrollbar') &&
+        style.textContent.includes('scrollbar-width: none');
+    },
+    detail: () => {
+      const style = document.getElementById('gbf-opt-hide-scrollbar');
+      return style ? `<style id="gbf-opt-hide-scrollbar"> 注入済み (${style.textContent.length} bytes)` : '未注入';
+    }
+  },
+  {
+    id: 18,
+    section: 'DOM 除去 (§7)',
+    name: '左サイドバー除去セレクタと余白リセットが注入されている',
+    run: () => {
+      const style = document.getElementById('gbf-opt-cleanup');
+      return !!style &&
+        style.textContent.includes('._3CTtyx1weTpsYWGGPfcPYc') &&
+        style.textContent.includes('._2BWqQOPyLjOBWS8uhzI9ht') &&
+        style.textContent.includes('margin-left: 0');
+    },
+    detail: () => {
+      const style = document.getElementById('gbf-opt-cleanup');
+      return style ? `left sidebar selectors & margin reset OK (${style.textContent.length} bytes)` : '未注入';
+    }
+  },
+
+  // ─────────────────────────────────────────────
+  // v1.3.0 追加テスト (§12 カスタムセレクタ ライブ更新)
+  // ─────────────────────────────────────────────
+  {
+    id: 19,
+    section: 'カスタムセレクタ (§12)',
+    name: 'gbf-opt-settings-updated イベントでカスタムCSSが即時反映・解除される',
+    run: () => {
+      window.dispatchEvent(new CustomEvent('gbf-opt-settings-updated', {
+        detail: { customSelectors: '.gbf-test-dummy' }
+      }));
+      const injected = document.getElementById('gbf-opt-custom-css');
+      const okAdd = !!injected && injected.textContent.includes('.gbf-test-dummy');
+      window.dispatchEvent(new CustomEvent('gbf-opt-settings-updated', {
+        detail: { customSelectors: '' }
+      }));
+      const okRemove = !document.getElementById('gbf-opt-custom-css');
+      return okAdd && okRemove;
+    },
+    detail: () => 'customSelectors live add/remove check'
   }
 ];
 

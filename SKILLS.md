@@ -13,16 +13,18 @@ Claude Code エージェントとスキルの仕様をまとめたものです�
 
 ```
 gbf-optimizer/
-├── manifest.json          # Manifest V3 定義
-├── rules.json             # declarativeNetRequest ブロックルール
-├── content.js             # メイン最適化コンテンツスクリプト
-├── background.js          # Service Worker（最小限）
+├── manifest.json          # Manifest V3 定義 (v1.3.0)
+├── rules.json             # declarativeNetRequest ブロックルール (24件・initiatorDomains限定)
+├── content.js             # メイン最適化コンテンツスクリプト (world: MAIN)
+├── injector.js            # ISOLATED world フォールバック注入＋設定同期ブリッジ
+├── background.js          # Service Worker (chrome.scripting MAIN world 登録)
+├── popup/                 # 機能別 ON/OFF・カスタム非表示セレクタ UI
 ├── icon.png               # 拡張機能アイコン
 ├── CLAUDE.md              # Claude Code プロジェクトコンテキスト
 ├── SKILLS.md              # 本ファイル
 └── sandbox/
     ├── index.html         # 機能検証サンドボックスページ
-    └── runner.js          # 検証ロジック
+    └── runner.js          # 検証ロジック (19テスト)
 ```
 
 ---
@@ -168,19 +170,22 @@ FAIL があれば content.js の該当箇所（行番号）を特定して修正
 
 | # | 機能 | 実装場所 | 検証方法 |
 |---|---|---|---|
-| 1 | Visibility API 偽装 | content.js §1 | sandbox テスト #1,2 |
+| 1 | Visibility API 偽装（実可視状態保持＋二重初期化防止） | content.js §1 | sandbox テスト #1,2,3,16 |
 | 2 | blur/focus イベント遮断 | content.js §2 | 手動（ウィンドウ切替） |
-| 3 | Worker rAF（バックグラウンド60fps） | content.js §3 | sandbox テスト #9 |
-| 4 | Worker タイマー精度維持 | content.js §4 | sandbox テスト #10 |
-| 5 | WebGL high-performance モード | content.js §5 | sandbox テスト #3 |
-| 6 | fetch トラッカーブロック | content.js §6 | sandbox テスト #4 |
-| 7 | XHR トラッカーブロック | content.js §6 | sandbox テスト #5 |
-| 8 | sendBeacon ブロック | content.js §6 | sandbox テスト #6 |
-| 9 | declarativeNetRequest 19ドメイン | rules.json | DevTools Network確認 |
-| 10 | DOM 不要要素除去 | content.js §7 | sandbox テスト #7 |
-| 11 | 画像非同期デコード | content.js §8 | sandbox テスト #8 |
-| 12 | CDN preconnect ヒント | content.js §9 | DevTools Network確認 |
-| 13 | AudioContext サスペンド防止 | content.js §10 | 手動（音声確認） |
+| 3 | Worker rAF（実非表示時のみ60fps稼働） | content.js §3 | sandbox テスト #11 |
+| 4 | Worker タイマー精度維持（実非表示時のみ） | content.js §4 | sandbox テスト #12 |
+| 5 | WebGL high-performance モード | content.js §5 | sandbox テスト #4 |
+| 6 | fetch トラッカーブロック（相対URL高速スキップ） | content.js §6 | sandbox テスト #5 |
+| 7 | XHR トラッカーブロック（誤爆防止・Datadog対応） | content.js §6 | sandbox テスト #6,13 |
+| 8 | sendBeacon ブロック | content.js §6 | sandbox テスト #7 |
+| 9 | declarativeNetRequest 24ドメイン | rules.json | DevTools Network確認 |
+| 10 | DOM 不要要素・左サイドバー除去（CSS `<style>`＋軽量フォールバック） | content.js §7 | sandbox テスト #8,15,18 |
+| 11 | 画像非同期デコード（`createElement` + `new Image()`） | content.js §8 | sandbox テスト #9,14 |
+| 12 | CDN preconnect / dns-prefetch ヒント | content.js §9 | DevTools Network確認 |
+| 13 | AudioContext サスペンド防止（自動resume復帰対応） | content.js §10 | 手動（音声確認） |
+| 14 | MAIN world 注入（`chrome.scripting` + `injector.js`） | background.js / injector.js | 拡張機能再読み込み後確認 |
+| 15 | スクロールバー非表示（Hide Scrollbar 統合・即時切替） | content.js §11 | sandbox テスト #17 |
+| 16 | 機能別 ON/OFF ポップアップ & カスタム非表示セレクタ | popup/* / content.js §12 | sandbox テスト #19 |
 
 ---
 
@@ -189,3 +194,6 @@ FAIL があれば content.js の該当箇所（行番号）を特定して修正
 | 日付 | 変更内容 |
 |---|---|
 | 2026-04-05 | 初版作成（13種の最適化、19ドメインブロック） |
+| 2026-12-27 | v1.1.0: MAIN world実行対応（Iron 105向け）、§1/§3/§4実可視状態連携修正、§7 CSS化、§6相対URL高速スキップ＆24ドメイン化、§8 `new Image()`対応、§9 `dns-prefetch`追加、§10自動resume対応、sandbox 16テスト化 |
+| 2026-12-27 | v1.2.0: §7 GBF PC左サイドバー除去強化（ハッシュクラス＋余白リセット＋軽量フォールバック）、§11 スクロールバー非表示統合、sandbox 18テスト化 |
+| 2026-12-27 | v1.3.0: 機能別 ON/OFF ポップアップ UI・カスタム非表示セレクタ（§12・即時反映）、`rules.json` の `initiatorDomains` 限定、sandbox 19テスト化 |

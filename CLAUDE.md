@@ -9,10 +9,12 @@ Manifest V3 形式。`game.granbluefantasy.jp` および `gbf.game.mbga.jp` に�
 
 | ファイル | 役割 |
 |---|---|
-| `manifest.json` | MV3 定義。権限・コンテンツスクリプト登録 |
-| `rules.json` | declarativeNetRequest ブロックルール（現在19件） |
-| `content.js` | メイン最適化スクリプト（`document_start`で実行） |
-| `background.js` | Service Worker（最小限） |
+| `manifest.json` | MV3 定義（v1.3.0）。権限（`storage`含む）・`action`・`injector.js`・`web_accessible_resources` |
+| `rules.json` | declarativeNetRequest ブロックルール（24件・`initiatorDomains`限定） |
+| `content.js` | メイン最適化スクリプト（`document_start` / `world: MAIN`・設定連動） |
+| `injector.js` | ISOLATED world フォールバック注入＋設定同期ブリッジ |
+| `background.js` | Service Worker（`chrome.scripting` で MAIN world 登録） |
+| `popup/` | 機能別 ON/OFF・カスタム非表示セレクタ UI |
 | `sandbox/index.html` | 各機能の動作検証ページ |
 | `SKILLS.md` | エージェント・スキル定義 |
 
