@@ -18,6 +18,13 @@ Manifest V3 形式。`game.granbluefantasy.jp` および `gbf.game.mbga.jp` に�
 | `sandbox/index.html` | 各機能の動作検証ページ |
 | `SKILLS.md` | エージェント・スキル定義 |
 
+## 設定の反映
+
+ポップアップは10項目のスイッチとカスタム非表示セレクタ（1行に1件）を `chrome.storage.sync` の `gbfOptSettings` に保存する。`injector.js` がページ側の `localStorage`（`__gbf_opt_settings`）と `gbf-opt-settings-updated` イベントで同期する。
+
+- 左サイドバー・不要要素の除去、スクロールバー非表示、カスタムセレクタは即時反映。ほかの8項目はゲームページの再読み込みで反映する。
+- 「JS層トラッカーブロック」をオフにしても、静的ルール `block_trackers` は有効。24件のルールは通信の開始元を `granbluefantasy.jp` と `mbga.jp` およびそのサブドメインに限定する。
+
 ## コーディング規約
 
 - `content.js` は **即時実行関数(IIFE)の中で `'use strict'`** を使用
@@ -29,9 +36,8 @@ Manifest V3 形式。`game.granbluefantasy.jp` および `gbf.game.mbga.jp` に�
 
 ## 検証の進め方
 
-1. `sandbox/index.html` をブラウザで開いて全テストが PASS であることを確認
-2. DevTools の Network タブで `google-analytics.com` 等へのリクエストが
-   `(blocked)` になっていることを確認
+1. `sandbox/index.html` を開き、19件の PASS・FAIL・スキップを記録する。ページが `content.js` を直接読み込むため、拡張機能の注入や静的ルールは別途確認する。
+2. 拡張機能を再読み込み後、対象ゲームページを開き直す。ポップアップ設定の即時反映と再読み込み後の反映を分けて確認する。静的ルールの確認時は JS 層のブロックをオフにしてページを再読み込みし、DevTools の Network で対象通信を確認する。
 3. GBF を起動してフルオート中にウィンドウを切り替え、ゲームが止まらないことを確認
 
 ## 禁止事項
