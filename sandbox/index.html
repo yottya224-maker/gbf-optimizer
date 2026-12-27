@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>GBF Optimizer — サンドボックス検証</title>
+  <title>GBF Optimizer v2.0.0 — サンドボックス検証</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: 'Segoe UI', sans-serif; background: #0d1117; color: #c9d1d9; padding: 24px; }
@@ -29,23 +29,44 @@
     #run-btn { margin-bottom: 24px; padding: 8px 20px; background: #1f6feb;
                color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 0.9rem; }
     #run-btn:hover { background: #388bfd; }
-    #sidearea { display: block; width: 100px; height: 20px; background: #222;
-                font-size: 0.7rem; color: #888; text-align: center; line-height: 20px;
-                border-radius: 4px; margin-bottom: 8px; }
+
+    /* 検証用フィクスチャ（視覚干渉を避けつつレイアウト値を保持） */
+    .fixture-inline { position: absolute; left: -9999px; width: 100px; height: 20px; }
+    .SdEyhW_kE0xoDznTZ5Wr- { margin-left: 64px; }
+    #dyn-sidebar-fixture { position: fixed; left: 0; top: 0; width: 64px; height: 100vh; min-height: 400px; opacity: 0; pointer-events: none; z-index: -1; }
+    #dyn-sidebar-sibling { margin-left: 64px; height: 1px; opacity: 0; pointer-events: none; }
+    #minimalist-bar { position: fixed; left: 0; top: 0; width: 56px; height: 100vh; min-height: 400px; opacity: 0; pointer-events: none; z-index: -1; }
+    #protected-dialog { position: fixed; left: 0; top: 0; width: 64px; height: 100vh; min-height: 400px; opacity: 0; pointer-events: none; z-index: -1; }
+    #short-widget { position: fixed; left: 0; top: 0; width: 64px; height: 100px; opacity: 0; pointer-events: none; z-index: -1; }
   </style>
 </head>
 <body>
-  <h1>GBF Optimizer — サンドボックス検証</h1>
-  <p class="subtitle">拡張機能を有効にした状態でこのページを開いてください。</p>
+  <!-- 静的左サイドバー除去テスト用 -->
+  <div id="sidearea" class="fixture-inline">sidearea</div>
+  <div class="_3CTtyx1weTpsYWGGPfcPYc fixture-inline">hash-sidebar</div>
+  <div class="SdEyhW_kE0xoDznTZ5Wr- fixture-inline">main-wrapper</div>
 
-  <!-- DOM 除去テスト用の要素（content.js が #sidearea を hidden にするはず） -->
-  <div id="sidearea">sidearea（除去テスト用）</div>
+  <!-- 誤爆してはいけない実ゲーム UI クラス（.prt-*） -->
+  <div class="prt-footer fixture-inline">prt-footer</div>
+  <div class="prt-header-notification fixture-inline">prt-header-notification</div>
+  <div class="prt-sns-area fixture-inline">prt-sns-area</div>
+
+  <!-- 動的左サイドバー検出テスト用（直後の兄弟要素に margin-left: 64px） -->
+  <div id="dyn-sidebar-fixture"></div>
+  <div id="dyn-sidebar-sibling"></div>
+
+  <!-- 動的検出から保護すべき fixed 要素 -->
+  <div id="minimalist-bar"></div>
+  <div id="protected-dialog" role="dialog"></div>
+  <div id="short-widget"></div>
+
+  <h1>GBF Optimizer v2.0.0 — サンドボックス検証</h1>
+  <p class="subtitle">ui.js の UI 動作・誤爆防止・MAIN world 干渉ゼロを検証します（DNR / popup は拡張機能本体で別途確認）。</p>
 
   <button id="run-btn">▶ テストを実行</button>
   <div id="results"></div>
 
-  <!-- content.js を直接ロード（拡張機能の自動注入はゲームドメインのみのため） -->
-  <script src="../content.js"></script>
+  <script src="../ui.js"></script>
   <script src="runner.js"></script>
 </body>
 </html>

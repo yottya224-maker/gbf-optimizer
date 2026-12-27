@@ -2,36 +2,30 @@
   'use strict';
 
   const STORAGE_KEY = 'gbfOptSettings';
+  const RULESET_ID = 'block_trackers';
 
   const FEATURES = [
-    { key: 'cleanupDOM', label: '左サイドバー・不要要素除去', live: true },
+    { key: 'hideLeftSidebar', label: '左サイドバー除去', live: true },
     { key: 'hideScrollbar', label: 'スクロールバー非表示', live: true },
-    { key: 'visibilitySpoof', label: '裏動作（Visibility偽装・blur遮断）', live: false },
-    { key: 'workerRAF', label: 'Worker rAF（裏60fps維持）', live: false },
-    { key: 'workerTimers', label: 'Worker タイマー精度維持', live: false },
-    { key: 'webglOpt', label: 'WebGL 高性能モード', live: false },
-    { key: 'blockTrackers', label: 'JS層トラッカーブロック', live: false },
-    { key: 'imageDecode', label: '画像非同期デコード', live: false },
-    { key: 'preconnect', label: 'CDN preconnect / dns-prefetch', live: false },
-    { key: 'keepAudioAlive', label: 'AudioContext サスペンド防止', live: false }
+    { key: 'blockTrackers', label: 'トラッカーブロック (DNR)', live: true }
   ];
 
-  const DEFAULT_SETTINGS = {
-    visibilitySpoof: true,
-    workerRAF: true,
-    workerTimers: true,
-    webglOpt: true,
-    blockTrackers: true,
-    cleanupDOM: true,
-    imageDecode: true,
-    preconnect: true,
-    keepAudioAlive: true,
+  const DEFAULT_UI_SETTINGS = {
+    hideLeftSidebar: true,
     hideScrollbar: true,
     customSelectors: ''
   };
 
-  let currentSettings = Object.assign({}, DEFAULT_SETTINGS);
+  let uiSettings = Object.assign({}, DEFAULT_UI_SETTINGS);
+  let blockTrackersEnabled = true;
   let statusTimer = null;
+  const selectorTester = document.createDocumentFragment();
+  let validationSheet = null;
+  try {
+    if (typeof CSSStyleSheet === 'function') {
+      validationSheet = new CSSStyleSheet();
+    }
+  } catch (_) {}
 
   const toggleList = document.getElementById('toggle-list');
   const activeCount = document.getElementById('active-count');
@@ -40,30 +34,113 @@
   const resetBtn = document.getElementById('reset-btn');
   const statusEl = document.getElementById('status');
 
-  function showStatus(msg, isError) {
+  function normalizeUiSettings(raw) {
+    if (!raw || typeof raw !== 'object') {
+      return Object.assign({}, DEFAULT_UI_SETTINGS);
+    }
+    const hideLeftSidebar = typeof raw.hideLeftSidebar === 'boolean'
+      ? raw.hideLeftSidebar
+      : (typeof raw.cleanupDOM === 'boolean' ? raw.cleanupDOM : DEFAULT_UI_SETTINGS.hideLeftSidebar);
+    const hideScrollbar = typeof raw.hideScrollbar === 'boolean'
+      ? raw.hideScrollbar
+      : DEFAULT_UI_SETTINGS.hideScrollbar;
+    const customSelectorsValue = typeof raw.customSelectors === 'string'
+      ? raw.customSelectors
+      : DEFAULT_UI_SETTINGS.customSelectors;
+
+    return { hideLeftSidebar, hideScrollbar, customSelectors: customSelectorsValue };
+  }
+
+  function showStatus(msg, tone) {
     if (statusTimer) clearTimeout(statusTimer);
     statusEl.textContent = msg;
-    statusEl.style.color = isError ? '#f87171' : '#34d399';
+    if (tone === 'error') {
+      statusEl.style.color = '#f87171';
+    } else if (tone === 'warn') {
+      statusEl.style.color = '#fbbf24';
+    } else {
+      statusEl.style.color = '#34d399';
+    }
     statusTimer = setTimeout(() => {
       statusTimer = null;
       statusEl.textContent = '';
-    }, 2200);
+    }, tone === 'warn' || tone === 'error' ? 4000 : 2200);
+  }
+
+  function getFeatureState(key) {
+    return key === 'blockTrackers' ? blockTrackersEnabled : Boolean(uiSettings[key]);
   }
 
   function updateCount() {
-    const enabled = FEATURES.filter((f) => Boolean(currentSettings[f.key])).length;
+    const enabled = FEATURES.filter((f) => getFeatureState(f.key)).length;
     activeCount.textContent = `${enabled} / ${FEATURES.length}`;
   }
 
-  function saveSettings(msg) {
-    chrome.storage.sync.set({ [STORAGE_KEY]: currentSettings }, () => {
+  function saveUiSettings(msg, tone) {
+    chrome.storage.local.set({ [STORAGE_KEY]: uiSettings }, () => {
       if (chrome.runtime.lastError) {
-        showStatus('保存に失敗しました: ' + chrome.runtime.lastError.message, true);
+        showStatus('保存に失敗しました: ' + chrome.runtime.lastError.message, 'error');
         return;
       }
       updateCount();
-      if (msg) showStatus(msg, false);
+      if (msg) showStatus(msg, tone || 'ok');
     });
+  }
+
+  async function setDnrEnabled(enabled) {
+    if (!chrome.declarativeNetRequest || typeof chrome.declarativeNetRequest.updateEnabledRulesets !== 'function') {
+      throw new Error('declarativeNetRequest API が利用できません');
+    }
+    if (enabled) {
+      await chrome.declarativeNetRequest.updateEnabledRulesets({ enableRulesetIds: [RULESET_ID] });
+    } else {
+      await chrome.declarativeNetRequest.updateEnabledRulesets({ disableRulesetIds: [RULESET_ID] });
+    }
+  }
+
+  function isValidSelector(line) {
+    if (!line || line.startsWith('@') || line.includes('{') || line.includes('}') || line.includes(';')) {
+      return false;
+    }
+    if (validationSheet) {
+      try {
+        validationSheet.insertRule(`${line} { display: none !important; }`, 0);
+        const ok = validationSheet.cssRules.length === 1 &&
+          validationSheet.cssRules[0] instanceof CSSStyleRule;
+        while (validationSheet.cssRules.length > 0) {
+          validationSheet.deleteRule(0);
+        }
+        if (!ok) return false;
+      } catch (_) {
+        while (validationSheet.cssRules.length > 0) {
+          validationSheet.deleteRule(0);
+        }
+        return false;
+      }
+    }
+    try {
+      selectorTester.querySelector(line);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function findInvalidSelectorLines(rawText) {
+    if (typeof rawText !== 'string') return [];
+    const lines = rawText.split(/\r?\n/);
+    const invalid = [];
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      if (line.startsWith('//')) continue;
+      if (line.startsWith('/*') && line.endsWith('*/')) continue;
+      if (!isValidSelector(line)) {
+        invalid.push(i + 1);
+      }
+    }
+    return invalid;
   }
 
   function renderToggles() {
@@ -93,10 +170,23 @@
 
       const input = document.createElement('input');
       input.type = 'checkbox';
-      input.checked = Boolean(currentSettings[feat.key]);
-      input.addEventListener('change', () => {
-        currentSettings[feat.key] = input.checked;
-        saveSettings(feat.live ? '反映しました' : '保存しました（ページ再読み込みで反映）');
+      input.checked = getFeatureState(feat.key);
+      input.addEventListener('change', async () => {
+        if (feat.key === 'blockTrackers') {
+          const next = input.checked;
+          try {
+            await setDnrEnabled(next);
+            blockTrackersEnabled = next;
+            updateCount();
+            showStatus(next ? 'DNR ブロックを有効化しました' : 'DNR ブロックを無効化しました', 'ok');
+          } catch (err) {
+            input.checked = blockTrackersEnabled;
+            showStatus('DNR 切替に失敗しました: ' + err.message, 'error');
+          }
+          return;
+        }
+        uiSettings[feat.key] = input.checked;
+        saveUiSettings('反映しました', 'ok');
       });
 
       const slider = document.createElement('span');
@@ -110,25 +200,70 @@
     });
 
     toggleList.replaceChildren(frag);
-    customSelectors.value = currentSettings.customSelectors || '';
+    customSelectors.value = uiSettings.customSelectors || '';
     updateCount();
   }
 
   saveBtn.addEventListener('click', () => {
-    currentSettings.customSelectors = customSelectors.value;
-    saveSettings('カスタムセレクタを保存しました');
+    const raw = customSelectors.value;
+    const invalidLines = findInvalidSelectorLines(raw);
+    uiSettings.customSelectors = raw;
+    if (invalidLines.length > 0) {
+      saveUiSettings(`保存しました（無効なセレクタ行を除外: ${invalidLines.join(', ')}行目）`, 'warn');
+    } else {
+      saveUiSettings('カスタムセレクタを保存しました', 'ok');
+    }
   });
 
-  resetBtn.addEventListener('click', () => {
-    currentSettings = Object.assign({}, DEFAULT_SETTINGS);
-    renderToggles();
-    saveSettings('初期値に戻しました');
-  });
-
-  chrome.storage.sync.get(STORAGE_KEY, (data) => {
-    if (!chrome.runtime.lastError && data && data[STORAGE_KEY]) {
-      currentSettings = Object.assign({}, DEFAULT_SETTINGS, data[STORAGE_KEY]);
+  resetBtn.addEventListener('click', async () => {
+    uiSettings = Object.assign({}, DEFAULT_UI_SETTINGS);
+    try {
+      await setDnrEnabled(true);
+      blockTrackersEnabled = true;
+    } catch (err) {
+      showStatus('DNR 復元に失敗しました: ' + err.message, 'error');
+      renderToggles();
+      return;
     }
     renderToggles();
+    saveUiSettings('初期値に戻しました', 'ok');
   });
+
+  function loadUiSettings() {
+    return new Promise((resolve) => {
+      chrome.storage.local.get(STORAGE_KEY, (data) => {
+        if (!chrome.runtime.lastError && data && data[STORAGE_KEY]) {
+          resolve(normalizeUiSettings(data[STORAGE_KEY]));
+          return;
+        }
+        if (chrome.storage.sync) {
+          chrome.storage.sync.get(STORAGE_KEY, (syncData) => {
+            if (!chrome.runtime.lastError && syncData && syncData[STORAGE_KEY]) {
+              const migrated = normalizeUiSettings(syncData[STORAGE_KEY]);
+              chrome.storage.local.set({ [STORAGE_KEY]: migrated });
+              resolve(migrated);
+            } else {
+              resolve(Object.assign({}, DEFAULT_UI_SETTINGS));
+            }
+          });
+        } else {
+          resolve(Object.assign({}, DEFAULT_UI_SETTINGS));
+        }
+      });
+    });
+  }
+
+  async function init() {
+    const [loadedUi, enabledRulesets] = await Promise.all([
+      loadUiSettings(),
+      chrome.declarativeNetRequest && typeof chrome.declarativeNetRequest.getEnabledRulesets === 'function'
+        ? chrome.declarativeNetRequest.getEnabledRulesets().catch(() => [RULESET_ID])
+        : Promise.resolve([RULESET_ID])
+    ]);
+    uiSettings = loadedUi;
+    blockTrackersEnabled = Array.isArray(enabledRulesets) && enabledRulesets.includes(RULESET_ID);
+    renderToggles();
+  }
+
+  init();
 })();

@@ -1,331 +1,245 @@
 /**
- * GBF Optimizer — サンドボックス検証ランナー
- * content.js の各最適化が正しく動作しているかを自動検証する。
- *
- * ※ このページをブラウザで開く前に拡張機能を有効にしてください。
- *    拡張機能が有効なら content.js が document_start で実行済みのはず。
+ * GBF Optimizer v2.0.0 — サンドボックス検証ランナー
+ * ui.js を直接読み込み、左サイドバー除去・誤爆防止・カスタムセレクタ・
+ * ライブ切替・MAIN world 干渉ゼロを検証する。
  */
 
-const TRACKER_URL = 'https://www.google-analytics.com/collect?fake=1';
+let lastCustomSelectorDetail = '';
 
-/** テスト定義 */
 const TESTS = [
-  // ─────────────────────────────────────────────
-  // §1: Visibility API 偽装
-  // ─────────────────────────────────────────────
   {
     id: 1,
-    section: 'Visibility API 偽装 (§1)',
-    name: 'document.hidden が false を返す',
-    run: () => document.hidden === false,
-    detail: () => `document.hidden = ${document.hidden}`
+    section: '左サイドバー除去',
+    name: '#sidearea / ._3CTtyx1weTpsYWGGPfcPYc が非表示になり、余白がリセットされる',
+    run: () => {
+      const s1 = document.getElementById('sidearea');
+      const s2 = document.querySelector('._3CTtyx1weTpsYWGGPfcPYc');
+      const wrap = document.querySelector('.SdEyhW_kE0xoDznTZ5Wr-');
+      return getComputedStyle(s1).display === 'none' &&
+        getComputedStyle(s2).display === 'none' &&
+        getComputedStyle(wrap).marginLeft === '0px';
+    },
+    detail: () => {
+      const s1 = getComputedStyle(document.getElementById('sidearea')).display;
+      const s2 = getComputedStyle(document.querySelector('._3CTtyx1weTpsYWGGPfcPYc')).display;
+      const ml = getComputedStyle(document.querySelector('.SdEyhW_kE0xoDznTZ5Wr-')).marginLeft;
+      return `sidearea=${s1}, hash=${s2}, wrapper margin-left=${ml}`;
+    }
   },
   {
     id: 2,
-    section: 'Visibility API 偽装 (§1)',
-    name: 'document.visibilityState が "visible" を返す',
-    run: () => document.visibilityState === 'visible',
-    detail: () => `document.visibilityState = "${document.visibilityState}"`
+    section: '左サイドバー除去',
+    name: '実ゲーム UI（.prt-footer / .prt-header-notification / .prt-sns-area）は非表示にされない',
+    run: () => {
+      const f = getComputedStyle(document.querySelector('.prt-footer')).display;
+      const n = getComputedStyle(document.querySelector('.prt-header-notification')).display;
+      const sns = getComputedStyle(document.querySelector('.prt-sns-area')).display;
+      return f !== 'none' && n !== 'none' && sns !== 'none';
+    },
+    detail: () => {
+      const f = getComputedStyle(document.querySelector('.prt-footer')).display;
+      const n = getComputedStyle(document.querySelector('.prt-header-notification')).display;
+      const sns = getComputedStyle(document.querySelector('.prt-sns-area')).display;
+      return `footer=${f}, header-notification=${n}, sns=${sns}`;
+    }
   },
   {
     id: 3,
-    section: 'Visibility API 偽装 (§1)',
-    name: 'document.webkitHidden が false を返す',
-    run: () => document.webkitHidden === false,
-    detail: () => `document.webkitHidden = ${document.webkitHidden}`
-  },
-
-  // ─────────────────────────────────────────────
-  // §5: WebGL コンテキスト最適化
-  // ─────────────────────────────────────────────
-  {
-    id: 4,
-    section: 'WebGL 最適化 (§5)',
-    name: 'WebGL コンテキストが powerPreference: high-performance で作成される',
+    section: '左サイドバー除去',
+    name: '動的左サイドバー検出が 64px fixed 要素を隠し、直後兄弟の margin-left を 0px にする',
     run: () => {
-      const canvas = document.createElement('canvas');
-      const gl = canvas.getContext('webgl', {});
-      if (!gl) return null; // WebGL非対応環境はスキップ
-      // パラメータを直接確認する手段がないため、エラーなく生成できることを確認
-      return gl instanceof WebGLRenderingContext;
+      const bar = document.getElementById('dyn-sidebar-fixture');
+      const sib = document.getElementById('dyn-sidebar-sibling');
+      return getComputedStyle(bar).display === 'none' &&
+        bar.dataset.gbfOptHiddenSidebar === '1' &&
+        getComputedStyle(sib).marginLeft === '0px';
     },
     detail: () => {
-      const canvas = document.createElement('canvas');
-      return canvas.getContext('webgl') ? 'WebGL context 生成成功' : 'WebGL 非対応';
+      const bar = document.getElementById('dyn-sidebar-fixture');
+      const sib = document.getElementById('dyn-sidebar-sibling');
+      return `bar.display=${getComputedStyle(bar).display}, sibling.marginLeft=${getComputedStyle(sib).marginLeft}`;
     }
   },
-
-  // ─────────────────────────────────────────────
-  // §6: fetch / XHR / sendBeacon ブロック
-  // ─────────────────────────────────────────────
+  {
+    id: 4,
+    section: '左サイドバー除去',
+    name: '動的検出が #minimalist-bar / [role="dialog"] / 低いウィジェットを誤爆しない',
+    run: () => {
+      const m = getComputedStyle(document.getElementById('minimalist-bar')).display;
+      const d = getComputedStyle(document.getElementById('protected-dialog')).display;
+      const w = getComputedStyle(document.getElementById('short-widget')).display;
+      return m !== 'none' && d !== 'none' && w !== 'none';
+    },
+    detail: () => {
+      const m = getComputedStyle(document.getElementById('minimalist-bar')).display;
+      const d = getComputedStyle(document.getElementById('protected-dialog')).display;
+      const w = getComputedStyle(document.getElementById('short-widget')).display;
+      return `minimalist=${m}, dialog=${d}, short=${w}`;
+    }
+  },
   {
     id: 5,
-    section: 'トラッカーブロック (§6)',
-    name: 'fetch でトラッカーURLが空レスポンスになる',
-    run: async () => {
-      try {
-        const res = await fetch(TRACKER_URL);
-        return res.status === 204 || res.status === 200;
-      } catch (_) {
-        // ネットワークエラーの場合もブロック成功と見なす
-        return true;
-      }
+    section: '左サイドバー除去',
+    name: '#gbf-opt-sidebar に不要な広域セレクタ（.prt-* / #mbga_header / #globalNavi / banner-ad / google_ads）を含まない',
+    run: () => {
+      const style = document.getElementById('gbf-opt-sidebar');
+      if (!style) return false;
+      const css = style.textContent;
+      return !css.includes('.prt-') &&
+        !css.includes('#mbga_header') &&
+        !css.includes('#globalNavi') &&
+        !css.includes('.cookie-banner') &&
+        !css.includes('banner-ad') &&
+        !css.includes('google_ads');
     },
-    detail: async () => {
-      try {
-        const res = await fetch(TRACKER_URL);
-        return `status=${res.status} (ブロック済み)`;
-      } catch (e) {
-        return `エラー: ${e.message}`;
-      }
+    detail: () => {
+      const style = document.getElementById('gbf-opt-sidebar');
+      return style ? `<style id="gbf-opt-sidebar"> (${style.textContent.length} bytes)` : '未注入';
     }
   },
   {
     id: 6,
-    section: 'トラッカーブロック (§6)',
-    name: 'XHR でトラッカーURLへのリクエストが送信されない',
-    run: () => new Promise(resolve => {
-      const xhr = new XMLHttpRequest();
-      let sent = false;
-      const origSend = XMLHttpRequest.prototype.send;
-      xhr.open('GET', TRACKER_URL);
-      // _gbfopt_blocked フラグが立っていればブロック済み
-      resolve(xhr._gbfopt_blocked === true);
-    }),
+    section: 'スクロールバー非表示',
+    name: '#gbf-opt-hide-scrollbar が簡素化 CSS で注入されている（scrollbar-color なし）',
+    run: () => {
+      const style = document.getElementById('gbf-opt-hide-scrollbar');
+      return !!style &&
+        style.textContent.includes('scrollbar-width: none') &&
+        style.textContent.includes('::-webkit-scrollbar') &&
+        !style.textContent.includes('scrollbar-color');
+    },
     detail: () => {
-      const xhr = new XMLHttpRequest();
-      xhr.open('GET', TRACKER_URL);
-      return `_gbfopt_blocked = ${xhr._gbfopt_blocked}`;
+      const style = document.getElementById('gbf-opt-hide-scrollbar');
+      return style ? style.textContent.replace(/\s+/g, ' ').trim() : '未注入';
     }
   },
   {
     id: 7,
-    section: 'トラッカーブロック (§6)',
-    name: 'sendBeacon がトラッカーURLに対して true を返す（送信せずに）',
+    section: 'カスタム非表示セレクタ',
+    name: '不正なセレクタ行や宣言行が混在しても、有効な行だけ適用される',
     run: () => {
-      try {
-        const result = navigator.sendBeacon(TRACKER_URL, '{}');
-        return result === true;
-      } catch (_) {
-        return false;
-      }
-    },
-    detail: () => `sendBeacon('${TRACKER_URL}') = ${navigator.sendBeacon(TRACKER_URL, '{}')}`
-  },
-
-  // ─────────────────────────────────────────────
-  // §7: DOM 不要要素除去
-  // ─────────────────────────────────────────────
-  {
-    id: 8,
-    section: 'DOM 除去 (§7)',
-    name: '#sidearea が display:none になっている',
-    run: () => {
-      const el = document.getElementById('sidearea');
-      if (!el) return true; // 既に削除済みでも OK
-      return getComputedStyle(el).display === 'none';
-    },
-    detail: () => {
-      const el = document.getElementById('sidearea');
-      return el ? `display = ${getComputedStyle(el).display}` : '要素が存在しない（除去済み）';
-    }
-  },
-
-  // ─────────────────────────────────────────────
-  // §8: 画像非同期デコード
-  // ─────────────────────────────────────────────
-  {
-    id: 9,
-    section: '画像デコード最適化 (§8)',
-    name: 'createElement("img").decoding が "async" になる',
-    run: () => {
-      const img = document.createElement('img');
-      return img.decoding === 'async';
-    },
-    detail: () => {
-      const img = document.createElement('img');
-      return `decoding = "${img.decoding}"`;
-    }
-  },
-
-  // ─────────────────────────────────────────────
-  // §9: preconnect ヒント挿入
-  // ─────────────────────────────────────────────
-  {
-    id: 10,
-    section: 'CDN preconnect (§9)',
-    name: 'Akamai CDN への preconnect リンクが挿入されている',
-    run: () => {
-      const links = document.querySelectorAll('link[rel="preconnect"]');
-      return Array.from(links).some(l =>
-        l.href.includes('akamaized.net') || l.href.includes('granbluefantasy.jp')
-      );
-    },
-    detail: () => {
-      const links = document.querySelectorAll('link[rel="preconnect"]');
-      return `preconnect 件数: ${links.length}`;
-    }
-  },
-
-  // ─────────────────────────────────────────────
-  // §3 / §4: Worker 系（間接確認）
-  // ─────────────────────────────────────────────
-  {
-    id: 11,
-    section: 'Worker rAF / タイマー (§3,§4)',
-    name: 'requestAnimationFrame がオーバーライドされている',
-    run: () => {
-      // ネイティブ関数のソースは "[native code]" を含む
-      return !window.requestAnimationFrame.toString().includes('[native code]');
-    },
-    detail: () => window.requestAnimationFrame.toString().slice(0, 60) + '...'
-  },
-  {
-    id: 12,
-    section: 'Worker rAF / タイマー (§3,§4)',
-    name: 'setInterval がオーバーライドされている',
-    run: () => !window.setInterval.toString().includes('[native code]'),
-    detail: () => window.setInterval.toString().slice(0, 60) + '...'
-  },
-
-  // ─────────────────────────────────────────────
-  // v1.1.0 追加テスト (§6 誤爆防止, §8 new Image, §7 CSS除去, §1 ガード)
-  // ─────────────────────────────────────────────
-  {
-    id: 13,
-    section: 'トラッカーブロック (§6)',
-    name: 'ゲームURL・相対URLを誤爆せず、Datadog RUM をブロックする',
-    run: () => {
-      const gameXhr = new XMLHttpRequest();
-      gameXhr.open('GET', 'https://game.granbluefantasy.jp/rest/ping');
-      const relXhr = new XMLHttpRequest();
-      relXhr.open('GET', '/rest/multiraid/normal_attack_result.json');
-      const ddXhr = new XMLHttpRequest();
-      ddXhr.open('GET', 'https://www.datadoghq-browser-agent.com/datadog-rum.js');
-      return gameXhr._gbfopt_blocked === false &&
-        relXhr._gbfopt_blocked === false &&
-        ddXhr._gbfopt_blocked === true;
-    },
-    detail: () => {
-      const gameXhr = new XMLHttpRequest();
-      gameXhr.open('GET', 'https://game.granbluefantasy.jp/rest/ping');
-      const relXhr = new XMLHttpRequest();
-      relXhr.open('GET', '/rest/multiraid/normal_attack_result.json');
-      const ddXhr = new XMLHttpRequest();
-      ddXhr.open('GET', 'https://www.datadoghq-browser-agent.com/datadog-rum.js');
-      return `game=${gameXhr._gbfopt_blocked}, rel=${relXhr._gbfopt_blocked}, datadog=${ddXhr._gbfopt_blocked}`;
-    }
-  },
-  {
-    id: 14,
-    section: '画像デコード最適化 (§8)',
-    name: 'new Image().decoding が "async" になる',
-    run: () => new Image().decoding === 'async',
-    detail: () => `new Image().decoding = "${new Image().decoding}"`
-  },
-  {
-    id: 15,
-    section: 'DOM 除去 (§7)',
-    name: 'CSS ベース除去スタイル (#gbf-opt-cleanup) が注入され #sidearea を含む',
-    run: () => {
-      const style = document.getElementById('gbf-opt-cleanup');
-      return !!style && style.tagName === 'STYLE' && style.textContent.includes('#sidearea');
-    },
-    detail: () => {
-      const style = document.getElementById('gbf-opt-cleanup');
-      return style ? `<style id="gbf-opt-cleanup"> 注入済み (${style.textContent.length} bytes)` : '未注入';
-    }
-  },
-  {
-    id: 16,
-    section: 'Visibility API 偽装 (§1)',
-    name: '二重初期化防止ガード (window.__GBF_OPT_LOADED__) が true',
-    run: () => window.__GBF_OPT_LOADED__ === true,
-    detail: () => `window.__GBF_OPT_LOADED__ = ${window.__GBF_OPT_LOADED__}`
-  },
-
-  // ─────────────────────────────────────────────
-  // v1.2.0 追加テスト (§11 スクロールバー非表示, §7 左サイドバー除去)
-  // ─────────────────────────────────────────────
-  {
-    id: 17,
-    section: 'スクロールバー非表示 (§11)',
-    name: 'スクロールバー非表示スタイル (#gbf-opt-hide-scrollbar) が注入されている',
-    run: () => {
-      const style = document.getElementById('gbf-opt-hide-scrollbar');
-      return !!style &&
-        style.tagName === 'STYLE' &&
-        style.textContent.includes('::-webkit-scrollbar') &&
-        style.textContent.includes('scrollbar-width: none');
-    },
-    detail: () => {
-      const style = document.getElementById('gbf-opt-hide-scrollbar');
-      return style ? `<style id="gbf-opt-hide-scrollbar"> 注入済み (${style.textContent.length} bytes)` : '未注入';
-    }
-  },
-  {
-    id: 18,
-    section: 'DOM 除去 (§7)',
-    name: '左サイドバー除去セレクタと余白リセットが注入されている',
-    run: () => {
-      const style = document.getElementById('gbf-opt-cleanup');
-      return !!style &&
-        style.textContent.includes('._3CTtyx1weTpsYWGGPfcPYc') &&
-        style.textContent.includes('._2BWqQOPyLjOBWS8uhzI9ht') &&
-        style.textContent.includes('margin-left: 0');
-    },
-    detail: () => {
-      const style = document.getElementById('gbf-opt-cleanup');
-      return style ? `left sidebar selectors & margin reset OK (${style.textContent.length} bytes)` : '未注入';
-    }
-  },
-
-  // ─────────────────────────────────────────────
-  // v1.3.0 追加テスト (§12 カスタムセレクタ ライブ更新)
-  // ─────────────────────────────────────────────
-  {
-    id: 19,
-    section: 'カスタムセレクタ (§12)',
-    name: 'gbf-opt-settings-updated イベントでカスタムCSSが即時反映・解除される',
-    run: () => {
-      window.dispatchEvent(new CustomEvent('gbf-opt-settings-updated', {
-        detail: { customSelectors: '.gbf-test-dummy' }
+      window.dispatchEvent(new CustomEvent('gbf-opt-sandbox-settings', {
+        detail: {
+          customSelectors: '# comment\n// js comment\n[broken\n[a="unclosed\n:is(.x\n/* unclosed\nbody { color: red; }\n.gbf-test-dummy'
+        }
       }));
       const injected = document.getElementById('gbf-opt-custom-css');
-      const okAdd = !!injected && injected.textContent.includes('.gbf-test-dummy');
-      window.dispatchEvent(new CustomEvent('gbf-opt-settings-updated', {
+      const css = injected ? injected.textContent : '';
+      const okValid = Boolean(injected) &&
+        css.includes('.gbf-test-dummy') &&
+        !css.includes('[broken') &&
+        !css.includes('unclosed') &&
+        !css.includes(':is(.x') &&
+        !css.includes('color: red');
+      window.dispatchEvent(new CustomEvent('gbf-opt-sandbox-settings', {
         detail: { customSelectors: '' }
       }));
-      const okRemove = !document.getElementById('gbf-opt-custom-css');
-      return okAdd && okRemove;
+      const okCleared = !document.getElementById('gbf-opt-custom-css');
+      lastCustomSelectorDetail = `okValid=${okValid}, okCleared=${okCleared}, css=${css.replace(/\s+/g, ' ').trim() || '(empty)'}`;
+      return okValid && okCleared;
     },
-    detail: () => 'customSelectors live add/remove check'
+    detail: () => lastCustomSelectorDetail
+  },
+  {
+    id: 8,
+    section: 'ライブ切替',
+    name: '全スイッチ OFF で静的/動的サイドバー・余白・スクロールバー・カスタムCSSが元に戻り、再 ON で復帰する',
+    run: () => {
+      window.dispatchEvent(new CustomEvent('gbf-opt-sandbox-settings', {
+        detail: { hideLeftSidebar: false, hideScrollbar: false, customSelectors: '' }
+      }));
+      const bar = document.getElementById('dyn-sidebar-fixture');
+      const sib = document.getElementById('dyn-sidebar-sibling');
+      const restored =
+        getComputedStyle(document.getElementById('sidearea')).display !== 'none' &&
+        getComputedStyle(bar).display !== 'none' &&
+        getComputedStyle(sib).marginLeft === '64px' &&
+        !document.getElementById('gbf-opt-sidebar') &&
+        !document.getElementById('gbf-opt-hide-scrollbar') &&
+        !document.getElementById('gbf-opt-custom-css');
+
+      window.dispatchEvent(new CustomEvent('gbf-opt-sandbox-settings', {
+        detail: { hideLeftSidebar: true, hideScrollbar: true, customSelectors: '' }
+      }));
+      const reapplied =
+        getComputedStyle(document.getElementById('sidearea')).display === 'none' &&
+        getComputedStyle(bar).display === 'none' &&
+        getComputedStyle(sib).marginLeft === '0px' &&
+        Boolean(document.getElementById('gbf-opt-hide-scrollbar'));
+
+      return restored && reapplied;
+    },
+    detail: () => 'OFF restore & ON reapply check'
+  },
+  {
+    id: 9,
+    section: '安全性（MAIN world 干渉ゼロ）',
+    name: 'ブラウザ組み込み API がすべて [native code] のまま保持されている',
+    run: () => {
+      const checks = [
+        window.fetch,
+        XMLHttpRequest.prototype.open,
+        window.requestAnimationFrame,
+        window.setInterval,
+        HTMLCanvasElement.prototype.getContext,
+        document.createElement,
+        window.Image
+      ];
+      if (window.AudioContext) checks.push(window.AudioContext);
+      return checks.every(fn => typeof fn === 'function' && Function.prototype.toString.call(fn).includes('[native code]'));
+    },
+    detail: () => {
+      const names = [
+        ['fetch', window.fetch],
+        ['xhr.open', XMLHttpRequest.prototype.open],
+        ['rAF', window.requestAnimationFrame],
+        ['setInterval', window.setInterval],
+        ['getContext', HTMLCanvasElement.prototype.getContext],
+        ['createElement', document.createElement],
+        ['Image', window.Image]
+      ];
+      if (window.AudioContext) names.push(['AudioContext', window.AudioContext]);
+      const patched = names.filter(([, fn]) => !Function.prototype.toString.call(fn).includes('[native code]')).map(([n]) => n);
+      return patched.length === 0 ? 'すべて native code' : `差し替え検出: ${patched.join(', ')}`;
+    }
+  },
+  {
+    id: 10,
+    section: '安全性（MAIN world 干渉ゼロ）',
+    name: 'グローバル変数・dataset・localStorage への刻印が存在しない',
+    run: () => {
+      let lsNull = true;
+      try {
+        lsNull = localStorage.getItem('__gbf_opt_settings') === null;
+      } catch (_) {}
+      return window.__GBF_OPT_LOADED__ === undefined &&
+        document.documentElement.dataset.gbfOpt === undefined &&
+        lsNull;
+    },
+    detail: () => {
+      let ls = 'inaccessible';
+      try { ls = String(localStorage.getItem('__gbf_opt_settings')); } catch (_) {}
+      return `__GBF_OPT_LOADED__=${window.__GBF_OPT_LOADED__}, dataset.gbfOpt=${document.documentElement.dataset.gbfOpt}, localStorage=${ls}`;
+    }
   }
 ];
 
-// ─────────────────────────────────────────────
-// レンダリング
-// ─────────────────────────────────────────────
 async function runAllTests() {
   const container = document.getElementById('results');
   container.innerHTML = '';
 
   const sections = {};
-  let passCount = 0, failCount = 0, skipCount = 0;
+  let passCount = 0;
+  let failCount = 0;
 
   for (const test of TESTS) {
     if (!sections[test.section]) sections[test.section] = [];
-    let passed, detailText;
+    let passed;
+    let detailText;
 
     try {
-      const result = await Promise.resolve(test.run());
-      if (result === null) {
-        passed = null; // スキップ
-        skipCount++;
-      } else {
-        passed = !!result;
-        passed ? passCount++ : failCount++;
-      }
+      passed = Boolean(await Promise.resolve(test.run()));
+      passed ? passCount++ : failCount++;
       detailText = await Promise.resolve(test.detail());
     } catch (e) {
       passed = false;
@@ -336,7 +250,6 @@ async function runAllTests() {
     sections[test.section].push({ ...test, passed, detailText });
   }
 
-  // セクション別に描画
   for (const [sectionName, tests] of Object.entries(sections)) {
     const sec = document.createElement('div');
     sec.className = 'section';
@@ -348,15 +261,19 @@ async function runAllTests() {
 
     for (const t of tests) {
       const row = document.createElement('div');
-      row.className = `test ${t.passed === null ? 'pending' : t.passed ? 'pass' : 'fail'}`;
+      row.className = `test ${t.passed ? 'pass' : 'fail'}`;
 
       const badge = document.createElement('span');
-      badge.className = `badge ${t.passed === null ? 'pending' : t.passed ? 'pass' : 'fail'}`;
-      badge.textContent = t.passed === null ? 'SKIP' : t.passed ? 'PASS' : 'FAIL';
+      badge.className = `badge ${t.passed ? 'pass' : 'fail'}`;
+      badge.textContent = t.passed ? 'PASS' : 'FAIL';
 
       const info = document.createElement('div');
       info.className = 'test-name';
-      info.innerHTML = `${t.name}<div class="test-detail">${t.detailText}</div>`;
+      const detail = document.createElement('div');
+      detail.className = 'test-detail';
+      detail.textContent = t.detailText;
+      info.textContent = t.name;
+      info.appendChild(detail);
 
       row.appendChild(badge);
       row.appendChild(info);
@@ -366,69 +283,19 @@ async function runAllTests() {
     container.appendChild(sec);
   }
 
-  // サマリー
   const summary = document.createElement('div');
   summary.className = 'summary';
-  const total = TESTS.length;
   summary.innerHTML = `
-    <b>結果:</b> ${total} テスト中
+    <b>結果:</b> ${TESTS.length} テスト中
     <span style="color:#3fb950"> PASS ${passCount}</span> /
-    <span style="color:#f85149"> FAIL ${failCount}</span> /
-    <span style="color:#8b949e"> SKIP ${skipCount}</span>
+    <span style="color:#f85149"> FAIL ${failCount}</span>
     ${failCount === 0
       ? '<br><span style="color:#3fb950">✔ すべての検証に成功しました</span>'
-      : '<br><span style="color:#f85149">✖ FAIL のテストを確認してください（SKILLS.md → /gbf-sandbox 参照）</span>'
+      : '<br><span style="color:#f85149">✖ FAIL のテストを確認してください</span>'
     }
   `;
   container.appendChild(summary);
-
-  // FAIL があればエラーレポートを生成してダウンロードボタンを表示
-  if (failCount > 0) {
-    const failures = [];
-    for (const [, tests] of Object.entries(sections)) {
-      for (const t of tests) {
-        if (t.passed === false) {
-          failures.push({
-            test_id: t.id,
-            section: t.section,
-            name: t.name,
-            actual: t.detailText
-          });
-        }
-      }
-    }
-
-    const report = {
-      timestamp: new Date().toISOString(),
-      summary: { pass: passCount, fail: failCount, skip: skipCount },
-      failures
-    };
-
-    // エラーレポートをページ内に表示
-    const errorBox = document.createElement('div');
-    errorBox.style.cssText = 'margin-top:12px;padding:10px 14px;background:#1a1a2e;border:1px solid #b91c1c;border-radius:6px;font-size:0.82rem;';
-    errorBox.innerHTML = `<div style="color:#f85149;font-weight:bold;margin-bottom:6px">エラーレポート (errors.json)</div>
-      <pre style="color:#c9d1d9;white-space:pre-wrap;word-break:break-all">${JSON.stringify(report, null, 2)}</pre>`;
-
-    // ダウンロードボタン
-    const dlBtn = document.createElement('button');
-    dlBtn.textContent = '⬇ errors.json をダウンロード';
-    dlBtn.style.cssText = 'margin-top:8px;padding:6px 14px;background:#b91c1c;color:#fff;border:none;border-radius:5px;cursor:pointer;font-size:0.85rem;';
-    dlBtn.addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'errors.json';
-      a.click();
-      URL.revokeObjectURL(url);
-    });
-    errorBox.appendChild(dlBtn);
-    container.appendChild(errorBox);
-  }
 }
 
 document.getElementById('run-btn').addEventListener('click', runAllTests);
-
-// ページ読み込み時に自動実行
 window.addEventListener('load', runAllTests);

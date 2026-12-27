@@ -1,55 +1,51 @@
-# GBF Optimizer — Claude Code プロジェクトコンテキスト
+# GBF Optimizer — プロジェクトコンテキスト (v2.0.0)
 
 ## プロジェクト概要
 
-SRWare Iron（Chromiumベース）向けの Granblue Fantasy 専用軽量化ブラウザ拡張機能。
+SRWare Iron 159（Chromium ベース）向けの Granblue Fantasy 専用軽量化・UI最適化拡張機能。
 Manifest V3 形式。`game.granbluefantasy.jp` および `gbf.game.mbga.jp` に適用。
 
-## 重要なファイル
+**設計原則（v2.0.0）**:
+- **MAIN world 干渉ゼロ**: `fetch` / `XHR` / `rAF` / タイマー / `WebGL` / `Image` / `AudioContext` / `Visibility API` / `blur` のモンキーパッチを一切行わない。
+- **権限最小化**: `declarativeNetRequest` と `storage` のみ（`scripting`・`host_permissions`・`web_accessible_resources`・`background` Service Worker なし）。
+- **役割の分離**: UI 調整は `ISOLATED` world の `ui.js`、トラッカー遮断は静的 DNR ルール `rules.json` に一本化。
+
+## ファイル構成
 
 | ファイル | 役割 |
 |---|---|
-| `manifest.json` | MV3 定義（v1.3.0）。権限（`storage`含む）・`action`・`injector.js`・`web_accessible_resources` |
-| `rules.json` | declarativeNetRequest ブロックルール（24件・`initiatorDomains`限定） |
-| `content.js` | メイン最適化スクリプト（`document_start` / `world: MAIN`・設定連動） |
-| `injector.js` | ISOLATED world フォールバック注入＋設定同期ブリッジ |
-| `background.js` | Service Worker（`chrome.scripting` で MAIN world 登録） |
-| `popup/` | 機能別 ON/OFF・カスタム非表示セレクタ UI |
-| `sandbox/index.html` | 各機能の動作検証ページ |
-| `SKILLS.md` | エージェント・スキル定義 |
+| `manifest.json` | MV3 定義（v2.0.0）。権限は `declarativeNetRequest`・`storage` のみ |
+| `ui.js` | `ISOLATED` world。左サイドバー除去・スクロールバー非表示・カスタムセレクタ |
+| `rules.json` | declarativeNetRequest ブロックルール（10件・`initiatorDomains` 限定） |
+| `popup/` | 3項目の即時 ON/OFF・カスタム非表示セレクタ（行単位バリデーション付き） |
+| `sandbox/` | `ui.js` 単体検証ページ（10テスト・MAIN world 干渉ゼロ確認含む） |
+| `README.md` | 概要・機能・導入・推奨起動フラグ・検証手順 |
+| `CLAUDE.md` | 本ファイル（エージェント向けコンテキスト） |
+| `SKILLS.md` | 検証・保守手順と実装一覧 |
 
-## 設定の反映
+## 設定の保存と反映
 
-ポップアップは10項目のスイッチとカスタム非表示セレクタ（1行に1件）を `chrome.storage.sync` の `gbfOptSettings` に保存する。`injector.js` がページ側の `localStorage`（`__gbf_opt_settings`）と `gbf-opt-settings-updated` イベントで同期する。
-
-- 左サイドバー・不要要素の除去、スクロールバー非表示、カスタムセレクタは即時反映。ほかの8項目はゲームページの再読み込みで反映する。
-- 「JS層トラッカーブロック」をオフにしても、静的ルール `block_trackers` は有効。24件のルールは通信の開始元を `granbluefantasy.jp` と `mbga.jp` およびそのサブドメインに限定する。
+- UI 設定（`hideLeftSidebar`, `hideScrollbar`, `customSelectors`）は `chrome.storage.local` の `gbfOptSettings` に保存する（ローカル設定がない場合のみ旧 `chrome.storage.sync` からこの3項目を移行し、旧 `cleanupDOM` を `hideLeftSidebar` に対応付ける）。
+- カスタムセレクタは `CSSStyleSheet.insertRule` ＋ `querySelector` で行ごとに検証し、1行1ルールで出力する（未閉じの `[` / `(` / `"` / `/*` も除外）。
+- トラッカーブロック（`blockTrackers`）は `chrome.declarativeNetRequest.updateEnabledRulesets()` で `block_trackers` ルールセットを直接切り替える。
+- UI のスイッチは切替時、カスタムセレクタは保存時に反映する。DNR はルールセットの状態を読み取り、切替後の通信に適用する。
+- ページ側の `localStorage` や `window` グローバル変数・`document.documentElement.dataset` には一切書き込まない。
 
 ## コーディング規約
 
-- `content.js` は **即時実行関数(IIFE)の中で `'use strict'`** を使用
-- 各最適化は番号付きセクション (`§1`, `§2` ...) で明確に区切る
-- ゲームの通信（`granbluefantasy.jp`, `mbga.jp`）には **絶対に干渉しない**
-- 新しいトラッカードメインを `rules.json` に追加する際は `id` を最大値+1から連番
-- `content.js` の fetch/XHR ブロックの正規表現は `BLOCK_RE` 1箇所で管理する
-- オーバーライドは必ず元の関数を変数に保存してから差し替える（`const orig = ...`）
+- `ui.js`・`popup/popup.js` は **IIFE 内で `'use strict'`** を使用
+- `MAIN` world への注入やブラウザ組み込み API の差し替えを追加しない
+- `rules.json` は `id` 連番、`initiatorDomains: ["granbluefantasy.jp", "mbga.jp"]` を必須とし、ゲーム本体の通信に干渉しない
+- 左サイドバー除去に `.prt-*` などグラブル本体の広域 UI クラスを入れない
 
 ## 検証の進め方
 
-1. `sandbox/index.html` を開き、19件の PASS・FAIL・スキップを記録する。ページが `content.js` を直接読み込むため、拡張機能の注入や静的ルールは別途確認する。
-2. 拡張機能を再読み込み後、対象ゲームページを開き直す。ポップアップ設定の即時反映と再読み込み後の反映を分けて確認する。静的ルールの確認時は JS 層のブロックをオフにしてページを再読み込みし、DevTools の Network で対象通信を確認する。
-3. GBF を起動してフルオート中にウィンドウを切り替え、ゲームが止まらないことを確認
+1. `node --check ui.js`、`node --check popup/popup.js`、`node --check sandbox/runner.js` で構文確認。
+2. `sandbox/index.html` をブラウザで開き、10件すべて PASS することを確認（拡張機能の DNR・ポップアップ連携は別途実機確認）。
+3. SRWare Iron で拡張機能を再読み込みし、`game.granbluefantasy.jp` の DevTools Network で `-domain:*.granbluefantasy.jp -domain:*.akamaized.net -domain:*.mbga.jp` をフィルタして、実際に飛んでいるサードパーティ通信を確認し、必要に応じて `rules.json` を追加・削減する。
 
 ## 禁止事項
 
-- `granbluefantasy.jp` や `akamaized.net` の CDN ドメインをブロックしない
-- `content.js` から外部リクエストを発行しない
-- ゲームの WebSocket 通信に干渉しない
-- ユーザーの認証情報・Cookie を読み取る処理を追加しない
-
-## よく使うスキル（SKILLS.md 参照）
-
-- `/gbf-validate` — 構文・スキーマ検証
-- `/gbf-sandbox` — サンドボックス全テスト確認
-- `/gbf-update-rules` — ブロックルール更新
-- `/gbf-audit` — 安全性監査
+- `granbluefantasy.jp`・`mbga.jp`・`akamaized.net`・`cygames.jp`、および `mobage.com` 本体（計測専用の `stats.mobage.com` を除く）をブロックしない
+- `ui.js` から外部リクエストを発行しない
+- ゲームの WebSocket 通信・`fetch`・`XHR`・認証情報・Cookie に干渉しない
